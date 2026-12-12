@@ -7,8 +7,10 @@ Windows samples the desktop internally. This widget never reads screen pixels.
 
 from __future__ import annotations
 
+import atexit
 import ctypes as ct
 import sys
+import weakref
 from ctypes import wintypes as wt
 from uuid import UUID
 
@@ -122,6 +124,28 @@ class _Compositor:
         self.backdrop = instance.query("c9dd8ef0-6eb1-4e3c-a658-675d9c64d4ab")  # ICompositor3
         self.clips = instance.query("d3483fad-9a12-53ba-bfc8-88b7ff7977c6")  # ICompositor7
         self.desktop = instance.query("29e691fa-4567-4dca-b319-d0f207eb6807")
+        instance.release()
+
+    def close(self):
+        for name in ("desktop", "clips", "backdrop", "creator", "queue"):
+            com = getattr(self, name, None)
+            if com is not None:
+                com.release()
+
+
+_ACTIVE_ACRYLICS: weakref.WeakSet[Acrylic] = weakref.WeakSet()
+
+
+def _shutdown_composition():
+    for item in list(_ACTIVE_ACRYLICS):
+        item.disable()
+    app = QApplication.instance()
+    if app is not None and hasattr(app, "_dashboard_compositor"):
+        app._dashboard_compositor.close()
+        delattr(app, "_dashboard_compositor")
+
+
+atexit.register(_shutdown_composition)
 
 
 class Acrylic(QObject):
@@ -140,7 +164,11 @@ class Acrylic(QObject):
         self.failed = False
         self.widget.installEventFilter(self)
         self.widget.destroyed.connect(self.disable)
-        QApplication.instance().aboutToQuit.connect(self.disable)
+        _ACTIVE_ACRYLICS.add(self)
+        app = QApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(self.disable)
+            app.aboutToQuit.connect(_shutdown_composition)
 
     def _start(self):
         app = QApplication.instance()
@@ -241,6 +269,10 @@ class Acrylic(QObject):
 
     def disable(self):
         if self.hwnd:
+            if self.target is not None:
+                self.target.release()
+            if self.visual is not None:
+                self.visual.release()
             self.target = self.visual = self.size = self.position = None
             self.native.user.DestroyWindow(self.hwnd)
             self.hwnd = None

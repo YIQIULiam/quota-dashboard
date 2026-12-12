@@ -1,5 +1,12 @@
 # Quota Dashboard
 
+[![CI](https://github.com/YIQIULiam/quota-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/YIQIULiam/quota-dashboard/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/YIQIULiam/quota-dashboard?color=2563eb)](https://github.com/YIQIULiam/quota-dashboard/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-slate.svg)](LICENSE)
+[![Platform: Windows 11 x64](https://img.shields.io/badge/Platform-Windows_11_x64-0078d4)](https://github.com/YIQIULiam/quota-dashboard/releases)
+
+简体中文 | [English](README.en.md)
+
 在 Windows 桌面查看 **Antigravity、Codex 和 WorkBuddy** 的剩余额度。平时只占一条 34 px 高的胶囊，点击展开可查看每个模型组的周限额、5 小时限额、重置倒计时和积分余额。
 
 [快速启动](#快速启动) · [数据源接入](docs/sources.md) · [隐私与网络访问](#隐私与网络访问) · [MIT 许可证](LICENSE)
@@ -11,6 +18,12 @@
 截图使用演示数据。进度条越短，可用额度越少。胶囊显示各工具剩余比例最低的有效周期。只有积分余额时，胶囊用三段短线表示没有可计算的百分比。
 
 ## 快速启动
+
+**方式一：下载免安装版（推荐普通用户）**
+
+前往 [**GitHub Releases**](https://github.com/YIQIULiam/quota-dashboard/releases) 下载 `QuotaDashboard-v*-windows-x64.zip`，完整解压后双击 **`QuotaDashboard\QuotaDashboard.exe`** 即可运行（移动目录时请一并保留同级的 `_internal` 文件夹），无需安装 Python。
+
+**方式二：从源码启动**
 
 在 Windows 11 x64 上安装 Python 3.12。下载本仓库的 ZIP 并解压，在包含 `run.cmd` 的目录打开 PowerShell，运行以下命令。
 

@@ -1,0 +1,64 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-release:
+    name: Build Windows x64 Portable Release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies and PyInstaller
+        run: python -m pip install -r requirements.txt "pyinstaller>=6.10,<7"
+
+      - name: Run unit tests before packaging
+        run: python -m unittest discover -v
+
+      - name: Generate icon and package QuotaDashboard
+        shell: pwsh
+        run: |
+          python -m scripts.make_icon
+          python -m PyInstaller --noconfirm --workpath build\windows scripts\QuotaDashboard.spec
+
+          if (!(Test-Path "dist\QuotaDashboard\QuotaDashboard.exe")) {
+            throw "QuotaDashboard.exe was not generated"
+          }
+          Copy-Item LICENSE, README.md, README.en.md -Destination "dist\QuotaDashboard\"
+          New-Item -ItemType Directory -Force "dist\QuotaDashboard\examples" | Out-Null
+          Copy-Item examples\usage.json -Destination "dist\QuotaDashboard\examples\"
+
+          $tag = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME } else { "v1.0.0" }
+          New-Item -ItemType Directory -Force release_out | Out-Null
+          $zipName = "QuotaDashboard-$tag-windows-x64.zip"
+          Compress-Archive -Path "dist\QuotaDashboard" -DestinationPath "release_out\$zipName" -Force
+          $hash = (Get-FileHash "release_out\$zipName" -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path "release_out\SHA256SUMS.txt" -Encoding UTF8 -Value "$hash  $zipName"
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release_out/*.zip
+            release_out/SHA256SUMS.txt
+          generate_release_notes: true
+          body: |
+            ### Windows 免安装悬浮窗 / Portable Windows Widget (x64)
+            1. 下载并完整解压 **`QuotaDashboard-${{ github.ref_name }}-windows-x64.zip`**（请勿单独拖出 EXE，保留同级 `_internal` 目录）。
+            2. 双击 **`QuotaDashboard\QuotaDashboard.exe`** 启动桌面胶囊悬浮窗，无需安装 Python。按 **`Ctrl + Shift + Q`** 可随时隐藏或呼出。
+
+            1. Download and extract **`QuotaDashboard-${{ github.ref_name }}-windows-x64.zip`** (keep `QuotaDashboard.exe` alongside its `_internal` folder).
+            2. Double-click **`QuotaDashboard\QuotaDashboard.exe`** to launch the desktop widget—no Python installation required. Toggle visibility anytime with **`Ctrl + Shift + Q`**.

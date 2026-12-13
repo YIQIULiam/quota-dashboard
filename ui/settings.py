@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from PySide6.QtCore import QEasingCurve, QPoint, QRectF, Qt, QVariantAnimation
 from PySide6.QtGui import QFontMetricsF, QPainter
 from PySide6.QtWidgets import (
@@ -14,6 +16,7 @@ import config
 import startup
 from config import MODES, NAMES, SPECIAL, Preferences, check_source
 from providers import Source, default_codex_path
+from providers.opencode import GO_URL, default_opencode_path
 from .art import ACCENT, GREEN, MUTED, SANS, TEXT, box, font, glyph, label, paint_agent, surface, tint
 from .dashboard import Control, bounded
 from .acrylic import Acrylic
@@ -27,6 +30,7 @@ QLabel#hint { font-size:12px; color:#c7c7cc; }
 QLabel#error { font-size:12px; color:#FF9F89; }
 QLabel#note { font-size:13px; background:rgba(255,255,255,13); border-radius:14px;
     padding:14px; color:#d1d1d6; }
+QWidget#providerTabs { background:rgba(255,255,255,13); border-radius:14px; }
 QComboBox, QLineEdit, QSpinBox {
     background:rgba(0,0,0,49); border:1px solid rgba(255,255,255,24);
     padding:0 11px; border-radius:11px; selection-background-color:#0A84FF;
@@ -47,6 +51,8 @@ QPushButton:focus {border:1px solid #66ABFF;}
 QPushButton#save {background:#F5F5F7; border-radius:18px; color:#1C1C1E; font-weight:bold;}
 QPushButton#save:hover {background:white;}
 QPushButton#step {font:18px "Segoe UI Variable"; padding:0; border-radius:18px;}
+QPushButton#go {background:transparent; color:#80bdff; padding:0 6px; border-radius:7px;}
+QPushButton#go:hover {background:rgba(10,132,255,32);}
 QSpinBox {font:14px "Cascadia Mono"; padding:0;}
 QScrollArea {border:0; background:transparent;}
 QScrollBar:vertical {width:8px; background:transparent;}
@@ -140,21 +146,37 @@ class Tab(QPushButton):
         self.setAutoDefault(False)
         self.setCursor(Qt.PointingHandCursor)
         self.setCheckable(True)
-        self.setFixedHeight(40)
+        self.setFixedHeight(52)
+        # Reserve the full name even when a Windows fallback font is wider.
+        metrics = QFontMetricsF(font(13, SANS, True))
+        self.setMinimumWidth(math.ceil(metrics.horizontalAdvance(NAMES[agent])) + 16)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key_Left, Qt.Key_Right, Qt.Key_Home, Qt.Key_End):
+            group = self.group()
+            count = len(group.buttons())
+            index = group.id(self)
+            if event.key() in (Qt.Key_Home, Qt.Key_End):
+                index = 0 if event.key() == Qt.Key_Home else count - 1
+            else:
+                index = (index + (1 if event.key() == Qt.Key_Right else -1)) % count
+            button = group.button(index)
+            button.setFocus(Qt.TabFocusReason)
+            button.click()
+            return
+        super().keyPressEvent(event)
 
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         active = self.isChecked()
-        edge = tint(TEXT, 54 if self.hasFocus() else 0)
-        fill = tint("#FFFFFF", 36 if active else (18 if self.underMouse() else 8))
-        box(p, QRectF(.5, .5, self.width()-1, 39), 9, fill, edge)
-        name = NAMES[self.agent]
-        w = QFontMetricsF(font(13, SANS, True)).horizontalAdvance(name)
-        x = (self.width() - w - 25) / 2
-        paint_agent(p, self.agent, QRectF(x, 11, 18, 18))
-        label(p, QRectF(x + 25, 0, w + 3, 39), name, 13,
-              TEXT if active else "#c7c7cc", family=SANS, bold=True)
+        edge = tint(ACCENT, 220) if self.hasFocus() else tint(TEXT, 22 if active else 0)
+        fill = tint("#FFFFFF", 36 if active else (16 if self.underMouse() else 0))
+        box(p, QRectF(.5, .5, self.width() - 1, self.height() - 1), 11, fill, edge)
+        paint_agent(p, self.agent, QRectF((self.width() - 20) / 2, 6, 20, 20))
+        label(p, QRectF(3, 27, self.width() - 6, 21), NAMES[self.agent], 13,
+              TEXT if active else "#c7c7cc", Qt.AlignHCenter, SANS, True)
         p.end()
 
 
@@ -162,7 +184,6 @@ class SourceEditor(QWidget):
     def __init__(self, agent, src):
         super().__init__()
         self.agent = agent
-        self.original = src
         self._paths = {src.mode: src.path}
         self._mode = src.mode
         layout = QVBoxLayout(self)
@@ -182,8 +203,14 @@ class SourceEditor(QWidget):
         self.select.setCurrentIndex(max(0, self.select.findData(src.mode)))
         layout.addWidget(self.select)
         layout.addSpacing(4)
+        prompt_row = QHBoxLayout()
         self.prompt = QLabel()
-        layout.addWidget(self.prompt)
+        prompt_row.addWidget(self.prompt, 1)
+        self.go = action("填入 Go 地址", self._use_go, name="go")
+        self.go.setFixedHeight(24)
+        self.go.setToolTip("仅适用于 OpenCode Go 订阅。切换地址后请重新填写密钥。")
+        prompt_row.addWidget(self.go)
+        layout.addLayout(prompt_row)
         path_row = QHBoxLayout()
         self.path = field("", src.path)
         self.path.setAccessibleName("本地路径")
@@ -201,7 +228,7 @@ class SourceEditor(QWidget):
         self.key.setEchoMode(QLineEdit.Password)
         self.key.setMaxLength(4096)
         self.key_label = QLabel("API Key")
-        self.url.textEdited.connect(self._endpoint_changed)
+        self.url.textChanged.connect(self._endpoint_changed)
         for w in (self.url, self.key_label, self.key):
             layout.addWidget(w)
         self.hint = note("")
@@ -213,17 +240,27 @@ class SourceEditor(QWidget):
         self.mode_changed()
 
     def _endpoint_changed(self, value):
-        # Changing the destination requires re-entering a saved bearer credential.
-        if self.original.key and self.key.text() == self.original.key and value != self.original.url:
+        # Never carry a saved key or a freshly entered Go key to another endpoint.
+        if self.key.text():
             self.key.clear()
             self.key.setPlaceholderText("地址已变更，请重新输入密钥")
+        if self.agent == "opencode":
+            self._go_hint(value)
+
+    def _go_hint(self, value):
+        self.key.setPlaceholderText("请输入 OpenCode Go API Key" if value.strip() == GO_URL
+                                    else "Go 订阅需要密钥，其他接口可选")
+
+    def _use_go(self):
+        self.url.setText(GO_URL)
+        self.key.setFocus()
 
     def mode_changed(self):
         mode = self.select.currentData()
         self._paths[self._mode] = self.path.text()
         self._mode = mode
         self.path.setText(self._paths.get(mode, ""))
-        is_path = mode in ("file", "codex", "agy", "antigravity")
+        is_path = mode in ("file", "codex", "agy", "antigravity", "opencode", "qoder")
         self.demo.setVisible(mode == "mock")
         for w in (self.key, self.key_label, self.url):
             w.setVisible(mode in ("api", "workbuddy"))
@@ -231,18 +268,26 @@ class SourceEditor(QWidget):
         self.pick.setVisible(is_path)
         self.folder.setVisible(mode == "codex")
         self.prompt.setVisible(mode != "mock")
+        self.go.setVisible(self.agent == "opencode" and mode == "api")
         self.hint.setVisible(mode != "mock")
         if mode == "mock":
             suggestion = {
                 "antigravity": "如已登录 Antigravity CLI，可切换至命令行数据源。",
                 "codex": "选择 Codex 本地会话，即可读取最近的额度快照。",
                 "workbuddy": "可接入包含积分用量的 JSON 文件或自定义接口。",
+                "opencode": "选择 OpenCode 本地用量，即可查看本机记录的 Token 用量。",
+                "qoder": "选择 Qoder CLI，或接入额度 JSON 文件与自定义接口。",
             }[self.agent]
             self.demo.setText("此工具使用模拟额度，系统状态条独立刷新。\n\n" + suggestion)
         elif mode == "api":
-            self.url.setPlaceholderText("https://example.com/quota")
             self.prompt.setText("API 地址")
-            self.hint.setText("GET 请求需返回额度 JSON。密钥以 Bearer 发送，连接信息由 Windows 加密保存。")
+            if self.agent == "opencode":
+                self.url.setPlaceholderText(GO_URL)
+                self._go_hint(self.url.text())
+                self.hint.setText("已订阅 OpenCode Go，可填入官方地址和 Go API Key。其他接口需返回额度 JSON。连接信息由 Windows 加密保存。")
+            else:
+                self.url.setPlaceholderText("https://example.com/quota")
+                self.hint.setText("GET 请求需返回额度 JSON。密钥以 Bearer 发送，连接信息由 Windows 加密保存。")
         elif mode == "file":
             self.prompt.setText("额度文件")
             self.path.setPlaceholderText(r"C:\Data\usage.json")
@@ -257,14 +302,30 @@ class SourceEditor(QWidget):
             self.hint.setText("优先查询已配置的接口，失败时读取客户端积分页或账号菜单。页面不可读时显示带时间的快照。请勿填写登录令牌。")
         elif mode == "codex":
             self.prompt.setText("会话目录或 JSONL 文件（可选）")
-            self.path.setPlaceholderText(default_codex_path())
+            self.path.setPlaceholderText("留空自动查找 sessions 目录")
             self.hint.setText("留空时自动读取本机最近的额度快照。各周期分别展示，胶囊显示最低剩余比例。")
+        elif mode == "opencode":
+            self.prompt.setText("OpenCode 数据库文件（可选）")
+            self.path.setPlaceholderText("留空自动查找 opencode.db")
+            self.hint.setText("本地仅统计最近使用日的输入和输出 Token，不推算余额。已订阅 OpenCode Go，可选「自定义 API」查看套餐额度。")
+        elif mode == "qoder":
+            self.prompt.setText("Qoder 命令行程序（可选）")
+            self.path.setPlaceholderText("留空自动查找 qodercli.exe")
+            self.hint.setText("通过已登录的 Qoder CLI 联网查询账户积分。自动查找或手动指定 qodercli.exe，使用前会验证数字签名。")
+        default_path = {"opencode": default_opencode_path, "codex": default_codex_path}.get(mode)
+        self.path.setToolTip(default_path() if default_path else self.path.placeholderText())
         self.pick.setText("文件" if mode == "codex" else "浏览")
 
     def choose_file(self):
-        filters = {"antigravity": "Antigravity CLI (agy.exe)", "agy": "Antigravity CLI (agy.exe)", "codex": "Codex 会话 (*.jsonl)",
-                   "file": "额度文件 (*.json);;所有文件 (*)"}
-        path, _ = QFileDialog.getOpenFileName(self, "选择文件", "", filters[self._mode])
+        filters = {
+            "antigravity": "Antigravity CLI (agy.exe)", "agy": "Antigravity CLI (agy.exe)",
+            "codex": "Codex 会话 (*.jsonl)",
+            "opencode": "OpenCode 数据库 (*.db *.sqlite *.sqlite3);;所有文件 (*)",
+            "qoder": "Qoder CLI (qodercli.exe)",
+            "file": "额度文件 (*.json);;所有文件 (*)",
+        }
+        start = default_opencode_path() if self._mode == "opencode" else ""
+        path, _ = QFileDialog.getOpenFileName(self, "选择文件", start, filters[self._mode])
         if path:
             self.path.setText(path)
 
@@ -294,7 +355,6 @@ class Settings(QDialog):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setWindowTitle("Quota Dashboard · 设置")
         self.setStyleSheet(STYLE)
-        self.setFixedWidth(434)
         self.acrylic = Acrylic(self)
         self.glass = False
         self._press = None
@@ -352,14 +412,18 @@ class Settings(QDialog):
         status.addWidget(self.status_switch)
         switches.addLayout(status)
         layout.addLayout(switches)
-        tabs = QHBoxLayout()
-        tabs.setSpacing(6)
+        strip = QWidget()
+        strip.setObjectName("providerTabs")
+        tabs = QHBoxLayout(strip)
+        tabs.setContentsMargins(4, 4, 4, 4)
+        tabs.setSpacing(2)
         self.group = QButtonGroup(self)
         self.stack = EditorStack()
         self.stack.setMinimumHeight(0)
         self.stack.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
         self.editors = {}
-        for i, (agent, src) in enumerate(prefs.sources.items()):
+        for i, agent in enumerate(NAMES):
+            src = prefs.sources.get(agent, Source(SPECIAL[agent]))
             tab = Tab(agent)
             self.group.addButton(tab, i)
             tabs.addWidget(tab, 1)
@@ -367,8 +431,8 @@ class Settings(QDialog):
             self.stack.addWidget(self.editors[agent])
         self.group.idClicked.connect(self.stack.setCurrentIndex)
         self.group.button(0).setChecked(True)
-        layout.addLayout(tabs)
-        layout.addSpacing(1)
+        layout.addWidget(strip)
+        self.setFixedWidth(max(452, tabs.minimumSize().width() + 48))
         # At high scaling on short displays only the form needs to scroll.
         self.form = QScrollArea()
         self.form.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -401,8 +465,11 @@ class Settings(QDialog):
 
     def _resize_form(self, extra=0):
         area = self.screen().availableGeometry()
+        short = area.height() < 430
+        self.layout().setContentsMargins(24, 12 if short else 20, 24, 12 if short else 23)
+        self.layout().setSpacing(6 if short else 12)
         mode = self.stack.currentWidget().select.currentData()
-        height = {"mock": 474, "api": 580, "workbuddy": 600}.get(mode, 510) + extra
+        height = {"mock": 490, "api": 600, "workbuddy": 616}.get(mode, 530) + extra
         self.setFixedHeight(min(height, area.height()))
         if self.isVisible():
             self.move(bounded(self.pos(), self.size(), area))
@@ -422,6 +489,13 @@ class Settings(QDialog):
             except ValueError as exc:
                 self.group.button(i).click()
                 self._warn(str(exc))
+                # On a short display the invalid field may be below the fold.
+                if src.mode in ("api", "workbuddy"):
+                    field = editor.key if agent == "opencode" and src.url == GO_URL else editor.url
+                else:
+                    field = editor.path
+                field.setFocus()
+                self.form.ensureWidgetVisible(field)
                 return
             sources[agent] = src
         prefs = Preferences(self.minutes.value(), sources, self.status_switch.isChecked())

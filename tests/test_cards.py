@@ -111,7 +111,7 @@ class CardTests(unittest.TestCase):
                 w._mini(painter)
         finally:
             painter.end()
-        self.assertEqual([call.args[2] for call in bars.call_args_list], [10, 24, 7])
+        self.assertEqual([call.args[2] for call in bars.call_args_list], [10, 24, 7, 62])
 
     def test_fill_color_and_pixel_length_encode_the_same_remaining_percentage(self):
         for value, expected in ((10, art.RED), (30, art.AMBER), (71, art.GREEN)):
@@ -130,15 +130,22 @@ class CardTests(unittest.TestCase):
         w.entries = {a: Entry("mock", fetch(a, Source())) for a in NAMES}
         with patch("ui.dashboard.QToolTip") as tip:
             for name, rect in w._rects.items():
+                w._scroll_by(rect.bottom() - w._content.bottom() - w._scroll)
                 target = rect.bottomRight()
+                target.setY(target.y() - w._scroll)
                 w.event(QHelpEvent(QEvent.ToolTip, target, target))
                 text = tip.showText.call_args.args[1]
                 self.assertIn(NAMES[name], text)
                 self.assertNotIn("已用", text)
-                self.assertEqual(text.count("剩余"), len(w.entries[name].windows))
-                target.setY(target.y() + 3)
+                if name == "opencode":
+                    self.assertIn("今日输入与输出", text)
+                    self.assertNotIn("%", text)
+                else:
+                    self.assertEqual(text.count("剩余"), len(w.entries[name].windows))
+                tip.hideText.reset_mock()
+                target.setX(3)
                 w.event(QHelpEvent(QEvent.ToolTip, target, target))
-            self.assertEqual(tip.hideText.call_count, 3)
+                tip.hideText.assert_called_once()
 
     def test_tray_labels_the_minimum_as_remaining(self):
         controller = Mock()

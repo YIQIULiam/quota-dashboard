@@ -7,7 +7,7 @@
 
 简体中文 | [English](README.en.md)
 
-在 Windows 桌面查看 **Antigravity、Codex 和 WorkBuddy** 的剩余额度。平时只占一条 34 px 高的胶囊，点击展开可查看每个模型组的周限额、5 小时限额、重置倒计时和积分余额。
+在 Windows 桌面查看 **Antigravity、Codex、WorkBuddy、OpenCode 和 Qoder** 的剩余额度、积分和本地用量。平时只占一条 34 px 高的胶囊，点击展开可查看每个模型组的周限额、5 小时限额、重置倒计时和积分余额。
 
 [快速启动](#快速启动) · [数据源接入](docs/sources.md) · [隐私与网络访问](#隐私与网络访问) · [MIT 许可证](LICENSE)
 
@@ -15,9 +15,11 @@
 
 ![详情模式，演示数据](docs/dashboard.png)
 
-截图使用演示数据。进度条越短，可用额度越少。胶囊显示各工具剩余比例最低的有效周期。只有积分余额时，胶囊用三段短线表示没有可计算的百分比。
+截图使用演示数据。进度条越短，可用额度越少。胶囊显示各工具剩余比例最低的有效周期。只有积分余额或 Token 用量时，胶囊用三段短线表示总额度未知。
 
 ## 快速启动
+
+如果使用的是 v1.0.0，想体验 OpenCode 和 Qoder，请按方式二运行主分支源码。
 
 **方式一：下载免安装版（推荐普通用户）**
 
@@ -35,7 +37,7 @@
 
 ## 隐私与网络访问
 
-- **额度**。Antigravity 通过已登录的官方 CLI 联网查询。Codex 从本机近期会话提取限额快照。WorkBuddy 可读取客户端可见的积分控件，使用当前账号的有效快照，或查询你指定的授权接口。程序不会上传本地会话、桌面截图或系统指标。
+- **额度**。Antigravity 通过已登录的官方 CLI 联网查询。Codex 从本机近期会话提取限额快照。WorkBuddy 可读取客户端可见的积分控件，使用当前账号的有效快照，或查询你指定的授权接口。OpenCode 默认在本机统计 Token，选用 Go 接口时才会用填入的密钥查询套餐。Qoder 通过已登录的官方 CLI 联网查询积分。程序不会上传本地会话、桌面截图或系统指标。
 - **状态条**。默认开启。展开时读取本机硬件和网速，优先访问本地 Clash / Mihomo 的流量接口。为识别控制器，程序会核对进程、命名管道及常见配置路径下的控制器地址和密钥字段。密钥只用于已核验的本机回环接口。
 - **连通性**。开启状态条后，启动时和此后每分钟会向 `api.openai.com/v1/models` 发出不含 API Key 的 HTTPS HEAD 请求。收起或隐藏后仍会测速。关闭「显示底部系统状态条」并保存，可停止这些探测。选择演示额度不会自动关闭状态条。
 - **问题反馈**。请使用虚构样例说明问题。提交前移除账号、密钥、代理配置、原始会话、诊断日志和包含个人数据的截图。
@@ -69,13 +71,15 @@ quota-dashboard/
 ├── providers/
 │   ├── __init__.py          按工具选择适配器
 │   ├── base.py              统一输入、输出、JSON 解析和 HTTP 客户端
-│   ├── mock.py              可离线预览的三组数据
+│   ├── mock.py              可离线预览的五组数据
 │   ├── antigravity.py       Antigravity 数据源入口
 │   ├── agy.py               官方 CLI 命令与额度解析
 │   ├── codex.py             本机会话额度快照
 │   ├── balance_cache.py     按当前账号校验的加密积分快照
-│   └── workbuddy.py         官方客户端可见余额、401 诊断与 JSON 接口
-├── docs/sources.md          三个工具的接入与官方核对方式
+│   ├── workbuddy.py         官方客户端可见余额、401 诊断与 JSON 接口
+│   ├── opencode.py          本地 Token 用量与 OpenCode Go 额度
+│   └── qoder.py             Qoder CLI 账户积分和到期时间
+├── docs/sources.md          五个工具的接入与官方核对方式
 ├── examples/usage.json      可直接读取的文件样例
 ├── tests/                   unittest 测试
 ├── scripts/                 Windows 图标与 PyInstaller 配置
@@ -92,7 +96,7 @@ quota-dashboard/
 | 按住非按钮区域拖动 | 移动悬浮窗，松开时记住位置 |
 | 悬停图标或卡片 | 查看来源、剩余额度、重置时间或完整错误 |
 | 悬停底部状态条各项 | 查看内存容量、显卡型号、显存、核心温度或双向速率与延迟 |
-| 点击刷新或按 F5 | 立即重新读取三项数据 |
+| 点击刷新或按 F5 | 立即重新读取五项数据 |
 | 右键胶囊或托盘图标 | 打开显示、刷新、设置、退出菜单 |
 | Ctrl + Shift + Q 或单击托盘图标 | 显示或隐藏。隐藏后继续刷新 |
 | Esc | 在详情中收起，在胶囊中隐藏，在设置中取消 |
@@ -122,15 +126,19 @@ quota-dashboard/
 
 在设置中切换「开机自动启动」后点击「保存并刷新」。开关读取并写入当前用户的 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 下名为 `QuotaDashboard` 的值。关闭后只移除该值。登录后默认显示胶囊。移动程序目录后，请从新位置启动并重新打开开关。Windows 任务管理器和组织策略也可能影响启动。参见 [Microsoft Run 项说明](https://learn.microsoft.com/windows/win32/setupapi/run-and-runonce-registry-keys)。
 
-### 三个工具
+### 五个工具
 
 | 工具 | 在设置中选择 | 读取范围 |
 | --- | --- | --- |
 | Antigravity | Antigravity 自动检测 | 通过已登录的 [Google CLI](docs/antigravity-local.md) 读取 **Gemini** 和 **Claude & GPT** 两组额度。每组分别展示每周和 5 小时额度，最多四项 |
 | Codex | Codex 本地会话 | 优先 `%CODEX_HOME%\sessions`，默认 `%USERPROFILE%\.codex\sessions`。最新快照同时提供主、副两个有效周期时，详情会同时展示两项。周期长度以实际记录为准 |
 | WorkBuddy | WorkBuddy 静默刷新 | 优先查询已配置的授权接口，未配置或接口失败时静默读取账号菜单或「套餐与积分」，必要时显示当前账号的有效快照。页面不可读时显示带时间标记的快照，详见 [余额来源](docs/workbuddy-local.md) |
+| OpenCode | OpenCode 本地用量 | 只读查询本地数据库，汇总最近使用日的输入和输出 Token。订阅 OpenCode Go 的用户可在「自定义 API」中点击「填入 Go 地址」，填写 Go 密钥后查看 5 小时、周、月剩余额度 |
+| Qoder | Qoder CLI | 通过已登录且通过签名校验的 CLI 查看剩余积分、可用比例和套餐到期时间。加购与组织资源包单独展示 |
 
-详见[接入与官方核对指引](docs/sources.md)。三项都能使用演示数据、JSON 文件或兼容接口。切换时只有按下「保存并刷新」才会生效，保存后只保留各工具当前所选来源的配置。部分工具使用演示数据时，详情标题和相应卡片会单独标注。胶囊只画图标和进度条，悬停可查来源。
+升级时会保留原有三个工具的设置。OpenCode 和 Qoder 默认并排显示在 WorkBuddy 下方。多周期数据会自动展开，屏幕高度不足时可用滚轮或 `Page Up`、`Page Down` 查看其余卡片。
+
+详见[接入与官方核对指引](docs/sources.md)。五项都能使用演示数据、JSON 文件或兼容接口。切换时只有按下「保存并刷新」才会生效，保存后只保留各工具当前所选来源的配置。部分工具使用演示数据时，详情标题和相应卡片会单独标注。胶囊只画图标和进度条，悬停可查来源。
 
 Codex 仅读取最近的会话文件，最多取 20 个文件，每个读取末尾 2 MiB。解析 `event_msg → token_count → rate_limits`，不会用 token 总数推算套餐额度。超过 15 分钟的记录标记为「快照」。多账号用户可以直接指定目标会话的 `.jsonl` 文件。
 

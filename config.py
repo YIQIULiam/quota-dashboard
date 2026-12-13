@@ -8,11 +8,16 @@ from pathlib import Path
 
 from native import protect, unprotect
 from providers import Source, validate_url
+from providers.opencode import GO_URL
 
-NAMES = {"antigravity": "Antigravity", "codex": "Codex", "workbuddy": "WorkBuddy"}
+NAMES = {
+    "antigravity": "Antigravity", "codex": "Codex", "workbuddy": "WorkBuddy",
+    "opencode": "OpenCode", "qoder": "Qoder",
+}
 MODES = {
     "mock": "演示数据", "agy": "Antigravity CLI", "codex": "Codex 本地会话",
     "antigravity": "Antigravity 自动检测", "workbuddy": "WorkBuddy 静默刷新",
+    "opencode": "OpenCode 本地用量", "qoder": "Qoder CLI",
     "file": "本地 JSON 文件", "api": "自定义 API",
 }
 SPECIAL = {name: name for name in NAMES}
@@ -32,6 +37,10 @@ def check_source(agent: str, src: Source) -> None:
         raise ValueError("请选择有效的数据源")
     if src.mode == "api" or (src.mode == "workbuddy" and (src.url or src.key)):
         validate_url(src.url, src.key)
+    if agent == "opencode" and src.mode == "api" and src.url == GO_URL and not src.key.strip():
+        raise ValueError("请填写 OpenCode Go 的 API Key")
+    if src.mode == "qoder" and src.path and Path(src.path).name.lower() != "qodercli.exe":
+        raise ValueError("请指定 qodercli.exe，或留空自动查找")
     if src.mode == "file" and not src.path.strip():
         raise ValueError("请选择额度 JSON 文件")
     if src.mode in ("agy", "antigravity") and src.path and Path(src.path).name.lower() != "agy.exe":
@@ -85,6 +94,10 @@ def load(directory: Path = DATA_DIR) -> tuple[Preferences, str]:
         prefs.show_system_status = data["show_system_status"]
     errors = []
     for agent, name in NAMES.items():
+        # Older installations only stored the providers available at the time.
+        # Retain the new providers' local defaults without rewriting saved secrets.
+        if agent not in data["sources"] and agent in ("opencode", "qoder"):
+            continue
         try:
             entry = data["sources"][agent]
             mode = entry["mode"]

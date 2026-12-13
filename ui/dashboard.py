@@ -19,10 +19,11 @@ from .art import (
     paint_agent, prepare_fonts, progress, surface, tint,
 )
 from .acrylic import Acrylic
-from .cards import Entry, card, card_height
+from .cards import COMPACT_HEIGHT, PAIR, Entry, card, card_height, compact_card
 
 GUTTER = 0
-MINI = QSize(216, 34)
+MINI_STEP = 56
+MINI = QSize(16 + MINI_STEP * len(NAMES), 34)
 HEADER, GAP, FOOTER = 58, 10, 50
 PANEL_WIDTH = 360
 
@@ -31,7 +32,15 @@ def card_rects(entries: dict[str, Entry]) -> dict[str, QRect]:
     """Painting and hover targets share the same variable-height layout."""
     top = HEADER
     rects = {}
+    pair = all(a in entries and len(entries[a].windows) <= 1 for a in PAIR)
+    half = (PANEL_WIDTH - 32 - GAP) // 2
     for agent, entry in entries.items():
+        if pair and agent in PAIR:
+            if agent == PAIR[0]:
+                rects[PAIR[0]] = QRect(16, top, half, COMPACT_HEIGHT)
+                rects[PAIR[1]] = QRect(16 + half + GAP, top, half, COMPACT_HEIGHT)
+                top += COMPACT_HEIGHT + GAP
+            continue
         height = card_height(agent, entry)
         rects[agent] = QRect(16, top, PANEL_WIDTH - 32, height)
         top += height + GAP
@@ -101,6 +110,7 @@ class Dashboard(QWidget):
         self._status_enabled = show_system_status
         self._status_hover = None
         self._status_data = Snapshot()
+        self._scroll = 0
         self._expanded = False
         self._fraction = 0.
         self._press = None
@@ -133,26 +143,33 @@ class Dashboard(QWidget):
         rects = card_rects(entries)
         if rects != getattr(self, "_rects", None):
             self._rects = rects
-            self._layout_panel()
+            self.reposition()
         self.update()
 
-    def _layout_panel(self):
+    def _fit_panel(self):
         last = next(reversed(self._rects.values()))
-        bottom = last.bottom() + 1
+        natural = last.bottom() + 1
+        center = self._anchor + QPoint(MINI.width() // 2, MINI.height() // 2)
+        screen = QGuiApplication.screenAt(center) or QGuiApplication.primaryScreen()
+        available = screen.availableGeometry().height()
+        extra = GAP + status.HEIGHT if self._status_enabled else 0
+        bottom = min(natural, max(HEADER + 1, available - FOOTER - extra))
+        self._content = QRect(0, HEADER, PANEL_WIDTH, bottom - HEADER)
+        self._max_scroll = natural - bottom
+        self._scroll = min(self._scroll, self._max_scroll)
         self._status_rect = QRect()
         if self._status_enabled:
-            self._status_rect = QRect(last.x(), bottom + GAP, last.width(), status.HEIGHT)
+            self._status_rect = QRect(16, bottom + GAP, PANEL_WIDTH - 32, status.HEIGHT)
             bottom = self._status_rect.bottom() + 1
         self.panel_size = QSize(PANEL_WIDTH, bottom + FOOTER)
         self._place_hide_button()
-        self.reposition()
 
     def set_status_enabled(self, enabled: bool):
         if self._status_enabled != enabled:
             self._status_enabled = enabled
             self._status_hover = None
             QToolTip.hideText()
-            self._layout_panel()
+            self.reposition()
             self._status_activity()
 
     def _status_activity(self):
@@ -243,6 +260,7 @@ class Dashboard(QWidget):
         return bounded(self._anchor + offset, self.panel_size, area)
 
     def reposition(self):
+        self._fit_panel()
         self._frame(self._fraction)
 
     def _frame(self, fraction):
@@ -268,6 +286,8 @@ class Dashboard(QWidget):
     def set_expanded(self, expanded, animate=True):
         self._animation.stop()
         self._expanded = expanded
+        if expanded:
+            self._fit_panel()
         self._status_activity()
         QToolTip.hideText()
         for b in self._controls:
@@ -282,25 +302,37 @@ class Dashboard(QWidget):
 
     def _mini(self, p):
         for i, (agent, entry) in enumerate(self.entries.items()):
-            x = 13 + i * 67
+            x = 13 + i * MINI_STEP
             paint_agent(p, agent, QRectF(x, 8.5, 17, 17))
-            if entry.reading and entry.reading.remaining is not None and entry.pct is None:
-                # A numeric balance without a denominator has no honest bar length.
+            if entry.reading and entry.pct is None:
+                # Absolute balances and local activity have no known denominator.
                 for t in range(3):
-                    box(p, QRectF(x + 23 + 12*t, 15.25, 9, 3.5), 1.75, SOFT)
+                    box(p, QRectF(x + 22 + 9*t, 15.25, 6, 3.5), 1.75, SOFT)
             else:
-                progress(p, QRectF(x + 23, 15.25, 33, 3.5), entry.pct, bool(entry.error))
+                progress(p, QRectF(x + 22, 15.25, 24, 3.5), entry.pct, bool(entry.error))
 
     def _panel(self, p):
-        label(p, QRectF(21, 7, 107, 42), "剩余额度", 18, TEXT, family=CJK, bold=True)
+        has_activity = any(e.reading and e.reading.usage_only for e in self.entries.values())
+        title = "额度与用量" if has_activity else "剩余额度"
+        label(p, QRectF(21, 7, 107, 42), title, 18, TEXT, family=CJK, bold=True)
         demos = sum(e.mode == "mock" for e in self.entries.values())
         if demos:
-            label(p, QRectF(106, 10, 76, 37), "演示" if demos == 3 else "部分演示", 12, SOFT)
+            label(p, QRectF(122, 10, 76, 37), "演示" if demos == len(self.entries) else "部分演示", 12, SOFT)
+        p.save()
+        p.setClipRect(self._content, Qt.IntersectClip)
+        p.translate(0, -self._scroll)
         for agent, rect in self._rects.items():
             p.save()
             p.translate(rect.topLeft())
-            card(p, agent, self.entries[agent], rect.width(), 0 < demos < 3)
+            draw = compact_card if rect.width() < PANEL_WIDTH - 32 else card
+            draw(p, agent, self.entries[agent], rect.width(), 0 < demos < len(self.entries))
             p.restore()
+        p.restore()
+        if self._max_scroll:
+            view = self._content.height()
+            ratio = view / (view + self._max_scroll)
+            box(p, QRectF(PANEL_WIDTH - 9, HEADER + self._scroll * ratio, 3, view * ratio),
+                1.5, tint(TEXT, 78))
         if self._status_enabled:
             status.draw(p, self._status_rect, self._status_data)
         footer_y = self.panel_size.height() - 40
@@ -373,6 +405,18 @@ class Dashboard(QWidget):
         else:
             self.toggle_expanded()
 
+    def _scroll_by(self, delta):
+        self._scroll = max(0, min(self._max_scroll, self._scroll + delta))
+        QToolTip.hideText()
+        self.update()
+
+    def wheelEvent(self, event):
+        if self._expanded and self._max_scroll:
+            self._scroll_by(-event.pixelDelta().y() or -round(event.angleDelta().y() * 0.55))
+            event.accept()
+        else:
+            super().wheelEvent(event)
+
     def event(self, event):
         if event.type() == QEvent.ToolTip:
             x, y = event.pos().x() - GUTTER, event.pos().y() - GUTTER
@@ -382,9 +426,12 @@ class Dashboard(QWidget):
                 self._show_status_tip(index, event.globalPos())
                 return True
             if self._expanded:
-                agent = next((a for a, rect in self._rects.items() if rect.contains(x, y)), None)
+                agent = None
+                if self._content.contains(x, y):
+                    agent = next((a for a, rect in self._rects.items()
+                                  if rect.contains(x, y + self._scroll)), None)
             else:
-                agent = tuple(NAMES)[min(2, max(0, (x - 8) // 67))]
+                agent = tuple(self.entries)[min(len(self.entries) - 1, max(0, (x - 8) // MINI_STEP))]
             if agent is not None:
                 tip = self.entries[agent].describe(agent)
                 if not self._expanded:
@@ -406,6 +453,8 @@ class Dashboard(QWidget):
             self.toggle_expanded()
         elif event.key() == Qt.Key_F5:
             self.refreshRequested.emit()
+        elif self._expanded and event.key() in (Qt.Key_PageUp, Qt.Key_PageDown):
+            self._scroll_by(self._content.height() * (1 if event.key() == Qt.Key_PageDown else -1))
         else:
             super().keyPressEvent(event)
 

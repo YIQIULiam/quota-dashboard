@@ -155,7 +155,7 @@ class QtTests(unittest.TestCase):
                 origin = w.pos() + QPoint(GUTTER, GUTTER)
                 self.assertTrue(area.contains(QRect(origin, w.panel_size)))
                 self.assertTrue(w.rect().contains(w.hide_button.geometry()))
-                self.assertGreater(w.hide_button.y(), w._rects["workbuddy"].bottom())
+                self.assertGreater(w.hide_button.y(), w._status_rect.bottom())
                 w.set_expanded(False, animate=False)
                 self.assertEqual(w.pos() + QPoint(GUTTER, GUTTER), QPoint(x, y))
                 w.deleteLater()

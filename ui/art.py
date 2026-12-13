@@ -199,6 +199,18 @@ def _fallback(agent: str) -> QIcon:
         p.setPen(QPen(g, 5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
         p.drawPolyline([QPointF(3.5, 27), QPointF(16, 5), QPointF(28.5, 27)])
         p.drawLine(QPointF(12.5, 21), QPointF(19.5, 21))
+    elif agent == "opencode":
+        box(p, QRectF(1, 1, 30, 30), 9, "#E9E9EC")
+        box(p, QRectF(8, 6, 16, 20), 2, "#242426")
+        box(p, QRectF(12, 10, 8, 12), 1, "#B9B9BF")
+        box(p, QRectF(12, 10, 8, 6), 1, "#FAFAFC")
+    elif agent == "qoder":
+        g.setColorAt(0, QColor("#63E5AD"))
+        g.setColorAt(1, QColor("#1DB68A"))
+        box(p, QRectF(1, 1, 30, 30), 10, g)
+        _stroke(p, "#102D28", 3.1)
+        p.drawEllipse(QPointF(15, 15), 8, 8)
+        p.drawLine(QPointF(17, 17), QPointF(24, 24))
     else:
         g.setColorAt(0, QColor("#24d8b8"))
         g.setColorAt(1, QColor("#17ae7d"))
@@ -212,11 +224,16 @@ def _fallback(agent: str) -> QIcon:
     return QIcon(pm)
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=8)
 def agent_icon(agent: str) -> QIcon:
-    name = {"antigravity": "Antigravity", "workbuddy": "WorkBuddy"}.get(agent)
-    if name:
-        path = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / name / (name + ".exe")
+    executable = {
+        "antigravity": "Antigravity/Antigravity.exe",
+        "workbuddy": "WorkBuddy/WorkBuddy.exe",
+        "opencode": "ai.opencode.desktop/OpenCode.exe",
+        "qoder": "Qoder IDE/Qoder IDE.exe",
+    }.get(agent)
+    if executable and os.environ.get("LOCALAPPDATA"):
+        path = Path(os.environ["LOCALAPPDATA"]) / "Programs" / executable
         if path.is_file():
             icon = QFileIconProvider().icon(QFileInfo(str(path)))
             if not icon.isNull():
@@ -224,7 +241,7 @@ def agent_icon(agent: str) -> QIcon:
     return _fallback(agent)
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=8)
 def _agent_pixmap(agent: str) -> QPixmap:
     # Extracting an installed application's icon crosses into the Windows Shell.
     return agent_icon(agent).pixmap(QSize(96, 96), 1.0)

@@ -1,12 +1,15 @@
 """Public, synchronous provider API. Call fetch from a worker thread."""
 
-from . import antigravity, codex, mock, workbuddy
+from . import antigravity, codex, mock, opencode, qoder, workbuddy
 from .base import Reading, Source, validate_url
 from .codex import default_codex_path
 
 __all__ = ["Source", "Reading", "fetch", "default_codex_path", "validate_url"]
 
-_ADAPTERS = {"antigravity": antigravity, "codex": codex, "workbuddy": workbuddy}
+_ADAPTERS = {
+    "antigravity": antigravity, "codex": codex, "workbuddy": workbuddy,
+    "opencode": opencode, "qoder": qoder,
+}
 
 
 def fetch(agent: str, source: Source) -> Reading:

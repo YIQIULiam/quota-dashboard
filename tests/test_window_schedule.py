@@ -38,7 +38,7 @@ class WindowScheduleTests(unittest.TestCase):
             self.assertEqual(m.entries["codex"].pct, 6)  # 94% used in the weekly window.
             self.assertEqual(m._next_reset.timerType(), Qt.PreciseTimer)
             self.assertEqual(m._next_reset.interval(), 30_000)
-            self.assertTrue(m._next_reset.isActive())  # Two requests still pending.
+            self.assertTrue(m._next_reset.isActive())  # Other requests still pending.
             self.deliver("antigravity", Reading(10, 1010))
             self.deliver("workbuddy", Reading(None, remaining=321))
             self.assertEqual(m._next_reset.interval(), 10_000)
@@ -52,6 +52,8 @@ class WindowScheduleTests(unittest.TestCase):
             self.deliver("codex", most_constrained([week, hours]))
             self.deliver("antigravity", Reading(71, 150))
             self.deliver("workbuddy", Reading(None, remaining=555))
+            self.deliver("opencode", Reading(None, used=1200, unit="tokens"))
+            self.deliver("qoder", Reading(11))
             clock.return_value = 150
             m.refresh()
             self.assertEqual(m.entries["codex"].reading.windows, (week,))
@@ -62,6 +64,8 @@ class WindowScheduleTests(unittest.TestCase):
             self.deliver("codex", most_constrained([week, hours]))
             self.deliver("antigravity", Reading(71, 150))
             self.deliver("workbuddy", Reading(None, remaining=555))
+            self.deliver("opencode", Reading(None, used=1250, unit="tokens"))
+            self.deliver("qoder", Reading(12))
             self.assertEqual(m.entries["codex"].pct, 36)
             self.assertEqual(m._next_reset.interval(), 450_000)
             self.assertFalse(m._pending)
@@ -81,6 +85,8 @@ class WindowScheduleTests(unittest.TestCase):
             self.assertFalse(m._next_reset.isActive())
             self.deliver("antigravity", old)
             self.deliver("workbuddy", old)
+            self.deliver("opencode", old)
+            self.deliver("qoder", old)
             self.assertEqual(m._serial, serial + 1)
             for name in list(m._pending):
                 self.deliver(name, old)

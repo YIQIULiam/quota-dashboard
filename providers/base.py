@@ -43,6 +43,15 @@ class Reading:
     windows: tuple[Reading, ...] = field(default=(), compare=False, repr=False)
     group: str = field(default="", compare=False)
     period: str = field(default="", compare=False)
+    # Some credit packages expire without renewing. The next check is still
+    # scheduled at reset_at, but expiry must not be presented as a refill.
+    expires: bool = False
+
+    @property
+    def usage_only(self) -> bool:
+        """A local activity count cannot establish a subscription balance."""
+        return (self.used is not None and self.total is None
+                and self.used_pct is None and self.remaining is None)
 
     @property
     def remaining_pct(self) -> float | None:

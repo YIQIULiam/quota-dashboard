@@ -80,7 +80,8 @@ class SystemWidgetTests(unittest.TestCase):
         rect = QRect(w._status_rect)
         self.assertEqual(rect.height(), 38)
         self.assertEqual(rect.width(), original["workbuddy"].width())
-        self.assertEqual(rect.top() - original["workbuddy"].bottom(), GAP + 1)
+        self.assertEqual(rect.top() - max(r.bottom() for r in original.values()) + w._max_scroll,
+                         GAP + 1)
         self.assertGreater(footer_y, rect.bottom())
         self.assertTrue(w.rect().contains(w.hide_button.geometry()))
         with patch("ui.dashboard.QToolTip") as tip:
@@ -90,10 +91,11 @@ class SystemWidgetTests(unittest.TestCase):
                 w.event(QHelpEvent(QEvent.ToolTip, p, w.mapToGlobal(p)))
                 self.assertIn(snippet, tip.showText.call_args.args[1])
                 self.assertEqual(tip.showText.call_args.args[-1], cell)
+        scroll = w._max_scroll
         w.set_status_enabled(False)
         self.assertTrue(w._status_rect.isEmpty())
         self.assertEqual(original, w._rects)
-        self.assertEqual(footer_y - w.hide_button.y(), GAP + status.HEIGHT)
+        self.assertEqual(footer_y - w.hide_button.y() + scroll - w._max_scroll, GAP + status.HEIGHT)
         w.set_expanded(False, animate=False)
         w.set_status_enabled(True)
         self.assertEqual(w.size(), MINI)

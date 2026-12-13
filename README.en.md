@@ -7,17 +7,19 @@
 
 [简体中文](README.md) | English
 
-A compact Windows 11 desktop floating widget for tracking remaining AI coding quotas across **Antigravity, Codex, and WorkBuddy**, paired with an optional real-time system status strip (CPU, RAM, NVIDIA GPU via NVML, network throughput, and proxy latency).
+A compact Windows 11 desktop floating widget for tracking quotas and usage across **Antigravity, Codex, WorkBuddy, OpenCode, and Qoder**, paired with an optional real-time system status strip (CPU, RAM, NVIDIA GPU via NVML, network throughput, and proxy latency).
 
-When collapsed, it occupies just a **34 px translucent acrylic capsule** showing the tightest remaining quota bar for each tool. Click to expand into detailed weekly / 5-hour windows, live reset countdowns, and credit balances.
+When collapsed, it occupies just a **34 px translucent acrylic capsule** showing the tightest remaining quota bar for each tool. Click to expand into detailed weekly / 5-hour windows, reset countdowns, token counts, and credit balances. Three short dashes indicate that only an absolute count is available.
 
 ![Collapsed 34px capsule mode](docs/capsule.png)
 
 ![Expanded dashboard view (demo data)](docs/dashboard.png)
 
-*All screenshots use built-in demo figures. Shorter bars mean less remaining quota: **>30%** renders in teal-green, **10%–30%** in amber, and **≤10%** in red.*
+*All screenshots use built-in demo figures. Shorter bars mean less remaining quota. Green means above 30%, amber means above 10% through 30%, and red means 10% or less.*
 
 ## Quick Start
+
+If you have v1.0.0, run the main branch from source (Option 2) to use OpenCode and Qoder.
 
 **Option 1 — Portable Windows Build (No Python Required)**
 
@@ -41,6 +43,10 @@ First launch creates a local `.venv`, installs pinned dependencies (`PySide6-Ess
 | **Antigravity** | Antigravity Auto-Detect | Invokes the signed official Google `agy.exe` CLI (verifies `Google LLC` Authenticode signature first) to read **Gemini** and **Claude & GPT** weekly + 5-hour windows—never scrapes client cookies or tokens. |
 | **Codex** | Codex Local Sessions | Parses `rate_limits` from the tail (2 MiB) of up to 20 recent `.jsonl` session logs under `%CODEX_HOME%\sessions` or `%USERPROFILE%\.codex\sessions` locally. |
 | **WorkBuddy** | WorkBuddy Silent Refresh | Queries an optional user-configured HTTPS JSON endpoint (DPAPI-encrypted) or passively reads visible credit controls / per-account DPAPI-encrypted snapshots without simulating clicks or exporting login tokens. |
+| **OpenCode** | OpenCode Local Usage | Reads input and output tokens for the most recent active day from `opencode.db` in read-only mode. For [OpenCode Go](https://opencode.ai/docs/console/go/#usage), select Custom API, use the Go address shortcut, and enter your Go key for 5-hour, weekly, and monthly remaining quotas. |
+| **Qoder** | Qoder CLI | Verifies the CLI signature and uses the signed-in [Qoder CLI](https://docs.qoder.com/zh/cli/sdk/cost-usage) to query credits online. Plan expiry, add-ons, and organization allowances are shown separately. |
+
+Upgrading preserves existing settings. OpenCode and Qoder share the row below WorkBuddy when each has a single reading. Use the mouse wheel or `Page Up` and `Page Down` to scroll through longer lists on smaller screens.
 
 Every card can also read from **Demo Data**, a **Local UTF-8 JSON File** (see [`examples/usage.json`](examples/usage.json)), or a **Custom HTTPS / Loopback JSON API**:
 
@@ -64,7 +70,7 @@ Every card can also read from **Demo Data**, a **Local UTF-8 JSON File** (see [`
 | **Click capsule / card background** | Expand or collapse (automatically avoids screen edges) |
 | **Drag non-button area** | Reposition widget and persist screen coordinates |
 | **Hover capsule icon / card / status strip** | Inspect source details, exact reset timestamps, VRAM/GPU temperature, or up/down throughput |
-| **Click Refresh or press `F5`** | Refresh all three quota sources immediately (default polling: every 5 min, configurable 1–1,440 min) |
+| **Click Refresh or press `F5`** | Refresh all five sources immediately (every 5 minutes by default, configurable from 1 to 1,440 minutes) |
 | **`Ctrl + Shift + Q` or tray click** | Show or hide the floating widget |
 | **`Esc`** | Collapse expanded view, hide capsule, or cancel settings |
 

@@ -16,7 +16,7 @@ from monitor import Monitor
 from native import GlobalHotkey, Tray
 from system_status.monitor import SystemMonitor
 from ui.art import app_icon
-from ui.cards import balance, percentage
+from ui.cards import summary
 from ui.dashboard import Dashboard
 from ui.settings import Settings
 
@@ -88,13 +88,11 @@ class Controller(QObject):
     def _changed(self):
         self.window.entries = self.monitor.entries
         self.window.last_checked = self.monitor.last_checked
-        lines = ["Quota Dashboard  ·  剩余额度"]
+        lines = ["剩余额度与用量"]
         for agent, entry in self.monitor.entries.items():
-            result = percentage(entry.pct) if entry.pct is not None else ("获取失败" if entry.error else "读取中")
-            if entry.reading and entry.pct is None:
-                result = balance(entry.reading) + ("（快照）" if entry.reading.cached else "")
-            suffix = "（演示）" if entry.mode == "mock" else ""
-            lines.append(f"{NAMES[agent]}   {result}{suffix}")
+            suffix = "（演示）" if entry.mode == "mock" else (
+                "（快照）" if entry.reading and entry.reading.cached else "")
+            lines.append(f"{NAMES[agent]}  {summary(entry)}{suffix}")
         self.tray.setToolTip("\n".join(lines))
         self.window.update()
 

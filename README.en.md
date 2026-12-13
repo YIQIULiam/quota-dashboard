@@ -19,7 +19,7 @@ When collapsed, it occupies just a **34 px translucent acrylic capsule** showing
 
 ## Quick Start
 
-If you have v1.0.0, run the main branch from source (Option 2) to use OpenCode and Qoder.
+Upgrading from v1.0.0? Quit the old app from the tray, extract the entire v1.1.0 or later package, and start the new app. Existing settings carry over. OpenCode and Qoder are enabled by default. If you use automatic startup and move the app, enable it again from the new location.
 
 **Option 1 — Portable Windows Build (No Python Required)**
 

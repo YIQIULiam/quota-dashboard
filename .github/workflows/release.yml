@@ -22,7 +22,7 @@ jobs:
           cache: pip
 
       - name: Install dependencies and PyInstaller
-        run: python -m pip install -r requirements.txt "pyinstaller>=6.10,<7"
+        run: python -m pip install -r requirements.txt "pyinstaller==6.22.3"
 
       - name: Run unit tests before packaging
         run: python -m unittest discover -v
@@ -37,6 +37,11 @@ jobs:
             throw "QuotaDashboard.exe was not generated"
           }
           Copy-Item LICENSE, README.md, README.en.md -Destination "dist\QuotaDashboard\"
+          New-Item -ItemType Directory -Force "dist\QuotaDashboard\docs" | Out-Null
+          $docs = @("sources.md", "antigravity-local.md", "workbuddy-local.md", "capsule.png", "dashboard.png", "settings.png")
+          foreach ($file in $docs) {
+            Copy-Item -LiteralPath "docs\$file" -Destination "dist\QuotaDashboard\docs\"
+          }
           New-Item -ItemType Directory -Force "dist\QuotaDashboard\examples" | Out-Null
           Copy-Item examples\usage.json -Destination "dist\QuotaDashboard\examples\"
 
